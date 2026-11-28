@@ -193,6 +193,32 @@ img, svg, video {
 table { max-width: 100%; }
 pre { white-space: pre-wrap; overflow-wrap: break-word; }
 ::selection { background: rgba(74, 125, 255, 0.28); }
+/* 扫描版 PDF（docs/28 §4.5）：一章 = 连续几页整页图，宿主给的 html 是
+   <section class="dsw-scan-page"><img …></section>，一页图就该占阅读器的一页。
+
+   契约里那两条（section 居中、img 满宽）是底，这里必须再加「钉一页高 + contain」，
+   理由是这个阅读器的分页是「一列 = 一页」的多栏流（见上面 body 的 column-*）：
+   1) 整页扫描图的比例约 1:1.5，按满宽铺开时高度约 1.5 倍页高；图片是替换元素、
+      拆不开，多出来的部分会溢出列框，被 html 的 overflow:hidden 裁掉 ——
+      每页只能看到上半截，翻过去就是下一页的上半截，等于读不了；
+   2) 满宽 + height:auto 的图，高度要等图片解码完才有，第一次量页数会量成 1 页，
+      而扫描章的正文文字是空的（撑不起那次「长度 > 1500 就重量」的兜底）；
+      钉死高度之后分页完全不依赖图片加载时序。
+   object-fit: contain 负责缩放留白，肉眼看到的是「一页扫描图缩到能放进一页」。 */
+.dsw-scan-page {
+  display: block;
+  /* 块占满一列，无需居中：上面那条 html body > section 把左右 margin 钉成
+     0!important，这里再写 margin: 0 auto 也永远是 0 —— 死声明，删掉。 */
+  height: 100%;
+  /* 一页一箱：不要被分栏拆成两半 */
+  break-inside: avoid;
+}
+.dsw-scan-page img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
 `
 }
 

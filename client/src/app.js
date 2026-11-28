@@ -580,7 +580,7 @@ function HelpDialog(props) {
         'div',
         { className: 'dr-modal-body' },
         h('p', null, '左侧栏点 Reading 图标打开面板。书架里点一本书开始读，读到哪会自动记住，下次打开直接回到那一页。'),
-        h('p', null, '支持的格式：EPUB 原样排版（保留插图和版式）；MOBI / AZW3 / TXT / PDF 会转成纯文字重排 —— 能读、能划线、能记笔记，但不保留原书的插图和字体。扫描版 PDF 和加密 PDF 读不了，界面会直接说明原因。'),
+        h('p', null, '支持的格式：EPUB 原样排版（保留插图和版式）；MOBI / AZW3 / TXT / PDF 会转成纯文字重排 —— 能读、能划线、能记笔记，但不保留原书的插图和字体。扫描版 PDF 现在按页显示整页图，只是没有文字层（不能选字、不能搜索）；加密 PDF 读不了，界面会直接说明原因。'),
         h('h4', null, '把书放进书架'),
         h('p', null, '书架的「导入」面板有三段：①从电脑里选文件（也能把文件直接拖进窗口）；②粘贴一条指向文件本身的下载直链；③知网检索，勾几条存成一本文献集。'),
         h('p', null, '想按书名找书，用顶部的「书源」面板：导入一份 Legado 书源 JSON（选文件、粘文本、贴链接都行），之后输入书名或作者就能并发搜各站，点一条直接加入书架。插件不内置任何站点，也不带默认书源——你导什么就是什么。'),
@@ -604,7 +604,7 @@ function HelpDialog(props) {
         h('h4', null, '数据存在哪里'),
         h('p', null, '默认在本机的 ~/.dsh-reading/ 下，一本书一个目录：正文副本、阅读进度、全部标注、题库都在里面，纯文本（JSON），可以自己备份或同步。卸载插件不会删掉它们。'),
         h('h4', null, '读不了怎么办'),
-        h('p', null, '加密的 MOBI（DRM）和 KFX 打不开；扫描版 PDF（整页是图、没有文字层）也打不开，会提示「这本书没有可提取的文字」；加密 PDF 会提示需要先解密。遇到解析失败，把书架里那本书删掉重新导入一次通常就好。'),
+        h('p', null, '加密的 MOBI（DRM）和 KFX 打不开；加密 PDF 会提示需要先解密。扫描版 PDF 能打开、按页显示整页图，只是没有文字层（不能选字、不能搜索），也不能划线记笔记。遇到解析失败，把书架里那本书删掉重新导入一次通常就好。'),
       ),
       h(
         'div',
@@ -1905,9 +1905,12 @@ function ReaderScreen(props) {
 
   // 老书第一次打开也要有机会选版式：导入时的询问只覆盖新导入，
   // 已经躺在书架里的 PDF 打开时没有任何提示，用户就会以为功能没做。
+  // 扫描版（pdfScan）例外：整本是图、没有文字层，重排书 / 论文两种版式都不成立，
+  // 横幅只会让用户在一个没意义的二选一上卡住。
   const paperHint = props.meta && props.meta.format === 'pdf-converted' ? props.meta.pdfPaperHint : null
   const askLayout = paperHint && paperHint.looksLikePaper === true
     && props.meta.pdfLayoutByUser !== true
+    && props.meta.pdfScan !== true
 
   return h(
     'div',

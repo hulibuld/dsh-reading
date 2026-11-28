@@ -2310,7 +2310,10 @@ window.__ModuleLoader__.load({
         E_TXT_NOT_TEXT: '这个文件看起来不是文本，可能是别的格式改了扩展名。',
         E_PDF_INVALID: '这个 PDF 文件不完整或不是 PDF，读不出来。换一份再试。',
         E_PDF_ENCRYPTED: '这本 PDF 有密码保护（加密），暂时打不开。请换一本没加密的。',
-        E_PDF_NO_TEXT: '这本 PDF 里读不到文字——多半是扫描件（整页是图片）。目前只能读文字版 PDF。',
+        // 两种情形共用这个码（docs/28 §4.2）：根本没有文字层，或者是扫描件但页图抽不出来。
+        // 兜底文案要对两种都成立，具体原因由宿主 message 带过来。
+        E_PDF_NO_TEXT: '这本 PDF 里读不到可读的内容（没有文字层，或页图抽不出来），暂时打不开。',
+        E_PDF_PAGE_NOT_FOUND: '这一页读不出来。',
         E_PDF_NO_PAGES: '这本 PDF 里找不到可以读的页面。',
         E_AI_UNAVAILABLE: '这个版本的宿主没有提供 AI 服务，暂时问不了。',
         E_AI_NO_MODEL: '还没选模型，先在 DSH 里选一个模型再回来问。',
@@ -2488,6 +2491,27 @@ window.__ModuleLoader__.load({
         const base = `${API_BASE}/cover?book=${encodeURIComponent(bookHash)}`
         const stamp = typeof version === 'string' ? version.trim() : ''
         return stamp === '' ? base : `${base}&v=${encodeURIComponent(stamp)}`
+      }
+
+      /**
+       * 扫描版 PDF 某一页的整页图地址（docs/28 §4.4）。
+       *
+       * **只拼 URL，不发请求** —— 纯函数，任何地方都能算，不必先有 fetch 上下文：
+       * 宿主侧生成章节 html 时用的是同一个路由（`scanChapters` 直接写这条路径），
+       * 阅读器里那几张 `<img>` 的 src 就是它。
+       *
+       * 页号一律当 1 起算的整数处理：越界的页宿主回 404 `E_PDF_PAGE_NOT_FOUND`，
+       * 但这里先把 `0 / 负数 / 小数 / NaN` 归到第 1 页，免得拼出一个必然 404 的地址
+       * （调用方通常是「翻页到附近」，不是「我要一个坏地址」）。
+       *
+       * @param {string} bookHash 书的 hash（与 chapterUrl 同一个标识）
+       * @param {number} page     1 起的页号
+       * @returns {string}
+       */
+      function pdfPageUrl(bookHash, page) {
+        const n = Math.floor(Number(page))
+        const safe = Number.isFinite(n) && n >= 1 ? n : 1
+        return `${API_BASE}/pdfpage?book=${encodeURIComponent(bookHash)}&page=${safe}`
       }
 
       /**
@@ -2769,7 +2793,7 @@ window.__ModuleLoader__.load({
         return call('thread.build', { term })
       }
 
-      return { API_BASE: API_BASE, humanizeError: humanizeError, call: call, chapterUrl: chapterUrl, assetUrl: assetUrl, coverUrl: coverUrl, searchBook: searchBook, updateBook: updateBook, setBookLayout: setBookLayout, putBookCover: putBookCover, resetBookCover: resetBookCover, getDeviceId: getDeviceId, clearDeviceId: clearDeviceId, aiStatus: aiStatus, aiProbe: aiProbe, aiLog: aiLog, aiLogClear: aiLogClear, aiModels: aiModels, distillGet: distillGet, distillChapter: distillChapter, distillSkeleton: distillSkeleton, distillClear: distillClear, distillExport: distillExport, vaultDetect: vaultDetect, vaultChoose: vaultChoose, notesStatus: notesStatus, notesSync: notesSync, notesPreview: notesPreview, notesMine: notesMine, profileGet: profileGet, profileRebuild: profileRebuild, relationsGet: relationsGet, relationsBuild: relationsBuild, relationsClear: relationsClear, threadList: threadList, threadBuild: threadBuild }
+      return { API_BASE: API_BASE, humanizeError: humanizeError, call: call, chapterUrl: chapterUrl, assetUrl: assetUrl, coverUrl: coverUrl, pdfPageUrl: pdfPageUrl, searchBook: searchBook, updateBook: updateBook, setBookLayout: setBookLayout, putBookCover: putBookCover, resetBookCover: resetBookCover, getDeviceId: getDeviceId, clearDeviceId: clearDeviceId, aiStatus: aiStatus, aiProbe: aiProbe, aiLog: aiLog, aiLogClear: aiLogClear, aiModels: aiModels, distillGet: distillGet, distillChapter: distillChapter, distillSkeleton: distillSkeleton, distillClear: distillClear, distillExport: distillExport, vaultDetect: vaultDetect, vaultChoose: vaultChoose, notesStatus: notesStatus, notesSync: notesSync, notesPreview: notesPreview, notesMine: notesMine, profileGet: profileGet, profileRebuild: profileRebuild, relationsGet: relationsGet, relationsBuild: relationsBuild, relationsClear: relationsClear, threadList: threadList, threadBuild: threadBuild }
     })()
 
     // ─── client/src/style.js ───
@@ -4512,7 +4536,7 @@ window.__ModuleLoader__.load({
         /* 三个属性都用自持令牌：背景、文字、描边都不取决于宿主主题、
            也不受上面 .dr-btn 的 background 简写影响（同优先级，后写覆盖）。 */
         border-color: var(--dsh-reading-ui-accent-fill, #2f6bdd);
-        background: var(--dsh-reading-ui-accent-fill, #2f6bdd);
+        background: var(--dsh-reading-ui-accent-fill, #ffffff);
         background-image: none;
         color: var(--dsh-reading-ui-accent-ink, #ffffff);
         box-shadow: 0 1px 2px rgba(23, 26, 33, 0.18);
@@ -6104,7 +6128,34 @@ window.__ModuleLoader__.load({
       }
       `
 
-        return CSS_TOKENS + CSS + CSS_BASE + CSS_V060 + CSS_MOBILE + CSS_AI + CSS_DISTILL + CSS_SETTINGS_GROUPS + CSS_SHELF_BUTTONS + CSS_LEGADO + CSS_AIMODEL + CSS_PAPER + CSS_NOTES
+      /**
+       * 扫描版 PDF 的「扫描版」角标（docs/28 §4.5）
+       *
+       * 只挂在书架书卡上，占的是 `.dr-book-badge` 那个槽位（「TXT · 重排」也在这儿），
+       * 所以几何沿用那一套：居中、10px、nowrap。配色换成实心强调色 —— 重排是中性灰，
+       * 扫描版要一眼能认出来。
+       *
+       * 颜色只取插件自己的 `--dsh-reading-*` 令牌，不直接引用宿主 `--dsw-*`：
+       * 深色主题切换时由 CSS_TOKENS 那一层统一换值，组件里不再各写一份明暗两套。
+       */
+      const CSS_SCAN = `
+      .dr-scan-badge {
+        align-self: center;
+        padding: 1px 6px;
+        border-radius: var(--dsh-reading-ui-r-sm, 6px);
+        /* 实心强调色 + 白字，而不是「淡底 + 强调色字」：后者在这套令牌里对比度只有
+           4.2（10px 小字达不到 AA 4.5），而且深色主题下淡底会变成一块亮斑。
+           --dsh-reading-ui-accent-fill / -ink 是刻意不吃宿主 brand 的自持色（主按钮同款），
+           两个主题下都是白字压深蓝，实测对比度 4.92。 */
+        background: var(--dsh-reading-ui-accent-fill, #2f6bdd);
+        color: var(--dsh-reading-ui-accent-ink, #ffffff);
+        font-size: 10px;
+        line-height: 1.5;
+        white-space: nowrap;
+      }
+      `
+
+        return CSS_TOKENS + CSS + CSS_BASE + CSS_V060 + CSS_MOBILE + CSS_AI + CSS_DISTILL + CSS_SETTINGS_GROUPS + CSS_SHELF_BUTTONS + CSS_LEGADO + CSS_AIMODEL + CSS_PAPER + CSS_NOTES + CSS_SCAN
       }
 
       /**
@@ -7914,6 +7965,9 @@ window.__ModuleLoader__.load({
         const book = props.book
         const percent = typeof book.percent === 'number' ? book.percent : 0
         const notesCount = typeof book.notesCount === 'number' && book.notesCount > 0 ? book.notesCount : 0
+        // 扫描版 PDF（docs/28）：整本书就是整页图，没有可重排的文字层。
+        // 宿主在书架列表里给 `pdfScan: true`（来自 meta.pdfScan），老库没有这个字段按 false。
+        const scan = book.pdfScan === true
         const title = book.title || '未命名'
         // 带版本号的封面地址：换完封面的那一刻版本号变了，地址就变了，
         // 不会被浏览器按老缓存顶回旧图（coverVersion 由宿主维护，换/删一次 +1）。
@@ -7932,13 +7986,22 @@ window.__ModuleLoader__.load({
           h(CoverArt, { src: cover, title, author: book.author || '' }),
           h('div', { className: 'dr-book-title' }, title),
           // 重排书（MOBI / TXT 转来的）没有原始版式，挂个小标记免得用户以为图片丢了。
-          book.sourceFormat && book.sourceFormat !== 'epub'
+          // 扫描版 PDF 也是「重排」来的，但它的情况不同：整本是图，一个字都抽不出来，
+          // 所以它顶掉「PDF · 重排」那枚标记 —— 两枚并排会把卡片挤成标签墙，
+          // 而「扫描版」才是用户需要知道的那条信息。
+          scan
             ? h(
               'div',
-              { className: 'dr-book-badge' },
-              book.sourceFormat === 'txt' ? 'TXT · 重排' : `${String(book.sourceFormat).toUpperCase()} · 重排`,
+              { className: 'dr-book-badge dr-scan-badge', title: '这本 PDF 没有文字层，阅读器按页显示整页图' },
+              '扫描版',
             )
-            : null,
+            : book.sourceFormat && book.sourceFormat !== 'epub'
+              ? h(
+                'div',
+                { className: 'dr-book-badge' },
+                book.sourceFormat === 'txt' ? 'TXT · 重排' : `${String(book.sourceFormat).toUpperCase()} · 重排`,
+              )
+              : null,
           book.favorite === true
             ? h('div', { className: 'dr-book-star', title: '我的珍藏' }, '★')
             : null,
@@ -9060,7 +9123,13 @@ window.__ModuleLoader__.load({
                 const hint = result?.meta?.pdfPaperHint
                 // 用户已经自己选过版式（pdfLayoutByUser）就别再问第二遍：重复导入同一本
                 // 文件时，meta 里的线索仍然为真，再弹一次会像坏掉了。
-                if (hint && hint.looksLikePaper === true && result?.meta?.pdfLayoutByUser !== true) {
+                // 扫描版（pdfScan）同样不问：它没有文字层，重排版式（书 / 论文）都无从谈起，
+                // 问了用户也只能瞎选一个。
+                if (
+                  hint && hint.looksLikePaper === true
+                  && result?.meta?.pdfLayoutByUser !== true
+                  && result?.meta?.pdfScan !== true
+                ) {
                   // 像论文就先问一句，别自己替他决定排版。
                   setImportOpen(false)
                   setPaperAsk({ bookHash, hint })
@@ -9096,6 +9165,8 @@ window.__ModuleLoader__.load({
               if (
                 hint && hint.looksLikePaper === true
                 && result?.meta?.pdfLayoutByUser !== true
+                // 扫描版不弹版式询问（同上：重排不出正文，问不出答案）
+                && result?.meta?.pdfScan !== true
                 && typeof bookHash === 'string' && bookHash !== ''
               ) {
                 setPaperAsk({ bookHash, hint })
@@ -10870,6 +10941,32 @@ window.__ModuleLoader__.load({
       table { max-width: 100%; }
       pre { white-space: pre-wrap; overflow-wrap: break-word; }
       ::selection { background: rgba(74, 125, 255, 0.28); }
+      /* 扫描版 PDF（docs/28 §4.5）：一章 = 连续几页整页图，宿主给的 html 是
+         <section class="dsw-scan-page"><img …></section>，一页图就该占阅读器的一页。
+
+         契约里那两条（section 居中、img 满宽）是底，这里必须再加「钉一页高 + contain」，
+         理由是这个阅读器的分页是「一列 = 一页」的多栏流（见上面 body 的 column-*）：
+         1) 整页扫描图的比例约 1:1.5，按满宽铺开时高度约 1.5 倍页高；图片是替换元素、
+            拆不开，多出来的部分会溢出列框，被 html 的 overflow:hidden 裁掉 ——
+            每页只能看到上半截，翻过去就是下一页的上半截，等于读不了；
+         2) 满宽 + height:auto 的图，高度要等图片解码完才有，第一次量页数会量成 1 页，
+            而扫描章的正文文字是空的（撑不起那次「长度 > 1500 就重量」的兜底）；
+            钉死高度之后分页完全不依赖图片加载时序。
+         object-fit: contain 负责缩放留白，肉眼看到的是「一页扫描图缩到能放进一页」。 */
+      .dsw-scan-page {
+        display: block;
+        /* 块占满一列，无需居中：上面那条 html body > section 把左右 margin 钉成
+           0!important，这里再写 margin: 0 auto 也永远是 0 —— 死声明，删掉。 */
+        height: 100%;
+        /* 一页一箱：不要被分栏拆成两半 */
+        break-inside: avoid;
+      }
+      .dsw-scan-page img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
       `
       }
 
@@ -15773,7 +15870,7 @@ window.__ModuleLoader__.load({
               'div',
               { className: 'dr-modal-body' },
               h('p', null, '左侧栏点 Reading 图标打开面板。书架里点一本书开始读，读到哪会自动记住，下次打开直接回到那一页。'),
-              h('p', null, '支持的格式：EPUB 原样排版（保留插图和版式）；MOBI / AZW3 / TXT / PDF 会转成纯文字重排 —— 能读、能划线、能记笔记，但不保留原书的插图和字体。扫描版 PDF 和加密 PDF 读不了，界面会直接说明原因。'),
+              h('p', null, '支持的格式：EPUB 原样排版（保留插图和版式）；MOBI / AZW3 / TXT / PDF 会转成纯文字重排 —— 能读、能划线、能记笔记，但不保留原书的插图和字体。扫描版 PDF 现在按页显示整页图，只是没有文字层（不能选字、不能搜索）；加密 PDF 读不了，界面会直接说明原因。'),
               h('h4', null, '把书放进书架'),
               h('p', null, '书架的「导入」面板有三段：①从电脑里选文件（也能把文件直接拖进窗口）；②粘贴一条指向文件本身的下载直链；③知网检索，勾几条存成一本文献集。'),
               h('p', null, '想按书名找书，用顶部的「书源」面板：导入一份 Legado 书源 JSON（选文件、粘文本、贴链接都行），之后输入书名或作者就能并发搜各站，点一条直接加入书架。插件不内置任何站点，也不带默认书源——你导什么就是什么。'),
@@ -15797,7 +15894,7 @@ window.__ModuleLoader__.load({
               h('h4', null, '数据存在哪里'),
               h('p', null, '默认在本机的 ~/.dsh-reading/ 下，一本书一个目录：正文副本、阅读进度、全部标注、题库都在里面，纯文本（JSON），可以自己备份或同步。卸载插件不会删掉它们。'),
               h('h4', null, '读不了怎么办'),
-              h('p', null, '加密的 MOBI（DRM）和 KFX 打不开；扫描版 PDF（整页是图、没有文字层）也打不开，会提示「这本书没有可提取的文字」；加密 PDF 会提示需要先解密。遇到解析失败，把书架里那本书删掉重新导入一次通常就好。'),
+              h('p', null, '加密的 MOBI（DRM）和 KFX 打不开；加密 PDF 会提示需要先解密。扫描版 PDF 能打开、按页显示整页图，只是没有文字层（不能选字、不能搜索），也不能划线记笔记。遇到解析失败，把书架里那本书删掉重新导入一次通常就好。'),
             ),
             h(
               'div',
@@ -17098,9 +17195,12 @@ window.__ModuleLoader__.load({
 
         // 老书第一次打开也要有机会选版式：导入时的询问只覆盖新导入，
         // 已经躺在书架里的 PDF 打开时没有任何提示，用户就会以为功能没做。
+        // 扫描版（pdfScan）例外：整本是图、没有文字层，重排书 / 论文两种版式都不成立，
+        // 横幅只会让用户在一个没意义的二选一上卡住。
         const paperHint = props.meta && props.meta.format === 'pdf-converted' ? props.meta.pdfPaperHint : null
         const askLayout = paperHint && paperHint.looksLikePaper === true
           && props.meta.pdfLayoutByUser !== true
+          && props.meta.pdfScan !== true
 
         return h(
           'div',

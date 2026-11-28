@@ -33,6 +33,7 @@ const SUITES = [
   'txt_test.mjs',
   'mobi_test.mjs',
   'pdf_test.mjs',
+  'pdf_scan_test.mjs',
   'paper_test.mjs',
   // 文献集造书（题录 → EPUB 的纯函数 + 入书架，不联网）
   'papercollect_test.mjs',

@@ -45,3 +45,11 @@ HANDOFF.local.md
 # 本机工作文档（不上传）
 计划书.md
 进度.md
+
+# 扫描件导出的大件与 OCR 中间产物（本机，不入库）
+.qa/pages/
+.qa/imgs/
+.qa/*.epub
+.qa/*.jsonl
+.qa/ocr-run
+.qa/ocr-test/

@@ -32,7 +32,10 @@ const ERROR_TEXT = {
   E_TXT_NOT_TEXT: '这个文件看起来不是文本，可能是别的格式改了扩展名。',
   E_PDF_INVALID: '这个 PDF 文件不完整或不是 PDF，读不出来。换一份再试。',
   E_PDF_ENCRYPTED: '这本 PDF 有密码保护（加密），暂时打不开。请换一本没加密的。',
-  E_PDF_NO_TEXT: '这本 PDF 里读不到文字——多半是扫描件（整页是图片）。目前只能读文字版 PDF。',
+  // 两种情形共用这个码（docs/28 §4.2）：根本没有文字层，或者是扫描件但页图抽不出来。
+  // 兜底文案要对两种都成立，具体原因由宿主 message 带过来。
+  E_PDF_NO_TEXT: '这本 PDF 里读不到可读的内容（没有文字层，或页图抽不出来），暂时打不开。',
+  E_PDF_PAGE_NOT_FOUND: '这一页读不出来。',
   E_PDF_NO_PAGES: '这本 PDF 里找不到可以读的页面。',
   E_AI_UNAVAILABLE: '这个版本的宿主没有提供 AI 服务，暂时问不了。',
   E_AI_NO_MODEL: '还没选模型，先在 DSH 里选一个模型再回来问。',
@@ -210,6 +213,27 @@ export function coverUrl(bookHash, version) {
   const base = `${API_BASE}/cover?book=${encodeURIComponent(bookHash)}`
   const stamp = typeof version === 'string' ? version.trim() : ''
   return stamp === '' ? base : `${base}&v=${encodeURIComponent(stamp)}`
+}
+
+/**
+ * 扫描版 PDF 某一页的整页图地址（docs/28 §4.4）。
+ *
+ * **只拼 URL，不发请求** —— 纯函数，任何地方都能算，不必先有 fetch 上下文：
+ * 宿主侧生成章节 html 时用的是同一个路由（`scanChapters` 直接写这条路径），
+ * 阅读器里那几张 `<img>` 的 src 就是它。
+ *
+ * 页号一律当 1 起算的整数处理：越界的页宿主回 404 `E_PDF_PAGE_NOT_FOUND`，
+ * 但这里先把 `0 / 负数 / 小数 / NaN` 归到第 1 页，免得拼出一个必然 404 的地址
+ * （调用方通常是「翻页到附近」，不是「我要一个坏地址」）。
+ *
+ * @param {string} bookHash 书的 hash（与 chapterUrl 同一个标识）
+ * @param {number} page     1 起的页号
+ * @returns {string}
+ */
+export function pdfPageUrl(bookHash, page) {
+  const n = Math.floor(Number(page))
+  const safe = Number.isFinite(n) && n >= 1 ? n : 1
+  return `${API_BASE}/pdfpage?book=${encodeURIComponent(bookHash)}&page=${safe}`
 }
 
 /**

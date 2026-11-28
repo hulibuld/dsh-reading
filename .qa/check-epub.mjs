@@ -1,0 +1,14 @@
+import { readFileSync } from 'node:fs';
+import { parseEpub } from '../lib/epub.js';
+const buf = readFileSync(process.argv[2]);
+const t = Date.now();
+const r = await parseEpub(buf, { filename: process.argv[2] });
+console.log('parsed in', Date.now() - t, 'ms');
+console.log('title:', r.meta.title, '| author:', r.meta.author, '| size:', (r.meta.fileSize/1048576).toFixed(1), 'MB');
+console.log('spine:', r.spine.length, '| toc:', r.toc.length, '| tocSource:', r.tocSource, '| cover:', r.meta.coverHref);
+console.log('toc0:', r.toc[0]);
+const html = await r.chapterHtml('text/ch002.xhtml');
+console.log('ch002 bytes:', html ? html.length : null);
+console.log((html || '').slice(0, 400));
+const asset = r.assetBytes('images/p012.jpg');
+console.log('asset p012:', asset ? `${asset.bytes.length}B ${asset.mediaType} head=${asset.bytes.slice(0,2).toString('hex')}` : null);

@@ -4,6 +4,71 @@
 版本号参照 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 
+## [0.13.3] - 2026-11-28
+
+这一版只修一件事：**扫描版 PDF 打开是一本乱码书**。
+
+用户的原话是「这本 PDF 识别加载不出来，全是乱码」。查下来不是解码器坏了——
+那本书 306 页里 **305 页根本没有文字层**，整页只有一张 JPEG；剩下第 6 页有一层字
+（28 个嵌入子集字体、ToUnicode 都在），但内容是从别处拼来的 OCR 残留，抽出来是
+`��)(/9�1Be'Sl��/J` 这种东西。而旧代码的闸门是「一个字都没读到才报错」，
+768 个乱码字刚好把它骗过去：书被当成正常 PDF 导入，读者打开只有一页鬼画符。
+
+### 加
+
+**一、扫描件判定**
+
+`lib/pdf.js` 新增 `isScanPdf()`：`imageOnlyPages / 总页数 ≥ 0.8` 且 `chars / 总页数 < 20`
+才判成扫描版（这本是 305/306 与 2.5）。`extractPdfText` 多报两个统计字段
+`imageOnlyPages` / `imagePages`，老字段一个没改，普通 PDF 与论文版式的输出逐字节相同
+（差分实测：chapterHtml 559B 对 559B）。
+
+**二、页图抽取**
+
+`pageImageObject(doc, page)` 取页面里面积最大的位图（≥ 200000 像素），
+`decodeImageBytes(doc, obj)` 按编码分派：`DCTDecode` 原字节直通、
+`[FlateDecode, DCTDecode]` 先解压再直通、`JPXDecode` → `image/jp2`，
+裸像素（无 DCT/JPX）返回 null —— PNG 编码器仍归 `docs/22` 二期，这一版不做。
+
+**三、按页读图**
+
+`scanChapters()` 每 10 页一章，章节 XHTML 里就是 `<section class="dsw-scan-page"><img></section>`。
+新路由 `GET /api/dsh-reading/pdfpage?book=<hash>&page=<n>`，缓存落在书目录
+`pages/pNNN.jpg`（`writeFileAtomic`，读写两侧都过路径守卫），
+头 `private, max-age=31536000` + `nosniff`，越界或抽不到回
+`E_PDF_PAGE_NOT_FOUND`（「这一页读不出来。」）。
+
+**四、老书零迁移**
+
+`spine()` / `toc()` 对 meta 里没有 `pdfScan` 的旧扫描件按解析结果兜底，不重导也能看；
+`importBook` 幂等补旗（同字节不重写 `book.pdf`、不动 `progress.json`）。
+书架新增「扫描版」角标（`shelf.list` 透传 `pdfScan` / `pdfScanPageCount`）。
+
+### 改
+
+- 阅读器 `frameCss` 加 `.dsw-scan-page`。这里**不能**用满宽 `width:100%;height:auto`：
+  阅读器是「一列=一页」多栏流，1:1.5 的整页图会撑到 1.5 倍页高被裁掉。实际用
+  `width:100%;height:100%;object-fit:contain` + `break-inside:avoid`，实测 10 图=10 页、
+  段高恒等于视口。
+- `ensurePaperHint` 见 `meta.pdfScan === true` 直接返回：扫描件没有可认的论文结构，
+  重算等于每次打开书都重解 30–40 MB 的 PDF。
+- 帮助文案与 README 里「扫描件读不了」全部改成实话：能读图，没有文字层，不能选字与搜索。
+- `docs/11` 的格式支持表同步改。
+
+### 不做（写清楚免得当成 bug）
+
+- **不做 OCR**：要带模型或云服务，与「零依赖、数据不出本机」冲突。这本书的 OCR 是
+  在插件外用 macOS Vision 做的（306 页 108 秒），另存成一本 EPUB 才拿得到可搜索的文字。
+- 取不到图的单页只显示裂图，没有占位图。
+- 裸像素图（无 JPEG/JPEG2000 编码）仍抽不出，等 `docs/22` 的 PNG 编码器。
+
+### 测试
+
+新增 `test/pdf_scan_test.mjs`（6 组，合成 PDF，不联网）→ 全套 **50 套**；
+`golden` 318/318 不变。
+
+完整诊断与实现契约见 [`docs/28`](docs/28-扫描版PDF按页读图.md)。
+
 ## [0.13.2] - 2026-11-21
 
 这一版只修一件事：**书源什么都搜不到**。

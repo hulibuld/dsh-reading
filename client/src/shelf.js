@@ -280,6 +280,9 @@ function BookCard(props) {
   const book = props.book
   const percent = typeof book.percent === 'number' ? book.percent : 0
   const notesCount = typeof book.notesCount === 'number' && book.notesCount > 0 ? book.notesCount : 0
+  // 扫描版 PDF（docs/28）：整本书就是整页图，没有可重排的文字层。
+  // 宿主在书架列表里给 `pdfScan: true`（来自 meta.pdfScan），老库没有这个字段按 false。
+  const scan = book.pdfScan === true
   const title = book.title || '未命名'
   // 带版本号的封面地址：换完封面的那一刻版本号变了，地址就变了，
   // 不会被浏览器按老缓存顶回旧图（coverVersion 由宿主维护，换/删一次 +1）。
@@ -298,13 +301,22 @@ function BookCard(props) {
     h(CoverArt, { src: cover, title, author: book.author || '' }),
     h('div', { className: 'dr-book-title' }, title),
     // 重排书（MOBI / TXT 转来的）没有原始版式，挂个小标记免得用户以为图片丢了。
-    book.sourceFormat && book.sourceFormat !== 'epub'
+    // 扫描版 PDF 也是「重排」来的，但它的情况不同：整本是图，一个字都抽不出来，
+    // 所以它顶掉「PDF · 重排」那枚标记 —— 两枚并排会把卡片挤成标签墙，
+    // 而「扫描版」才是用户需要知道的那条信息。
+    scan
       ? h(
         'div',
-        { className: 'dr-book-badge' },
-        book.sourceFormat === 'txt' ? 'TXT · 重排' : `${String(book.sourceFormat).toUpperCase()} · 重排`,
+        { className: 'dr-book-badge dr-scan-badge', title: '这本 PDF 没有文字层，阅读器按页显示整页图' },
+        '扫描版',
       )
-      : null,
+      : book.sourceFormat && book.sourceFormat !== 'epub'
+        ? h(
+          'div',
+          { className: 'dr-book-badge' },
+          book.sourceFormat === 'txt' ? 'TXT · 重排' : `${String(book.sourceFormat).toUpperCase()} · 重排`,
+        )
+        : null,
     book.favorite === true
       ? h('div', { className: 'dr-book-star', title: '我的珍藏' }, '★')
       : null,
@@ -1426,7 +1438,13 @@ export function ShelfView(props) {
           const hint = result?.meta?.pdfPaperHint
           // 用户已经自己选过版式（pdfLayoutByUser）就别再问第二遍：重复导入同一本
           // 文件时，meta 里的线索仍然为真，再弹一次会像坏掉了。
-          if (hint && hint.looksLikePaper === true && result?.meta?.pdfLayoutByUser !== true) {
+          // 扫描版（pdfScan）同样不问：它没有文字层，重排版式（书 / 论文）都无从谈起，
+          // 问了用户也只能瞎选一个。
+          if (
+            hint && hint.looksLikePaper === true
+            && result?.meta?.pdfLayoutByUser !== true
+            && result?.meta?.pdfScan !== true
+          ) {
             // 像论文就先问一句，别自己替他决定排版。
             setImportOpen(false)
             setPaperAsk({ bookHash, hint })
@@ -1462,6 +1480,8 @@ export function ShelfView(props) {
         if (
           hint && hint.looksLikePaper === true
           && result?.meta?.pdfLayoutByUser !== true
+          // 扫描版不弹版式询问（同上：重排不出正文，问不出答案）
+          && result?.meta?.pdfScan !== true
           && typeof bookHash === 'string' && bookHash !== ''
         ) {
           setPaperAsk({ bookHash, hint })

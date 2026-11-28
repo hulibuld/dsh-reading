@@ -1736,7 +1736,7 @@ const CSS_BASE = `
   /* 三个属性都用自持令牌：背景、文字、描边都不取决于宿主主题、
      也不受上面 .dr-btn 的 background 简写影响（同优先级，后写覆盖）。 */
   border-color: var(--dsh-reading-ui-accent-fill, #2f6bdd);
-  background: var(--dsh-reading-ui-accent-fill, #2f6bdd);
+  background: var(--dsh-reading-ui-accent-fill, #ffffff);
   background-image: none;
   color: var(--dsh-reading-ui-accent-ink, #ffffff);
   box-shadow: 0 1px 2px rgba(23, 26, 33, 0.18);
@@ -3328,7 +3328,34 @@ const CSS_NOTES = `
 }
 `
 
-  return CSS_TOKENS + CSS + CSS_BASE + CSS_V060 + CSS_MOBILE + CSS_AI + CSS_DISTILL + CSS_SETTINGS_GROUPS + CSS_SHELF_BUTTONS + CSS_LEGADO + CSS_AIMODEL + CSS_PAPER + CSS_NOTES
+/**
+ * 扫描版 PDF 的「扫描版」角标（docs/28 §4.5）
+ *
+ * 只挂在书架书卡上，占的是 `.dr-book-badge` 那个槽位（「TXT · 重排」也在这儿），
+ * 所以几何沿用那一套：居中、10px、nowrap。配色换成实心强调色 —— 重排是中性灰，
+ * 扫描版要一眼能认出来。
+ *
+ * 颜色只取插件自己的 `--dsh-reading-*` 令牌，不直接引用宿主 `--dsw-*`：
+ * 深色主题切换时由 CSS_TOKENS 那一层统一换值，组件里不再各写一份明暗两套。
+ */
+const CSS_SCAN = `
+.dr-scan-badge {
+  align-self: center;
+  padding: 1px 6px;
+  border-radius: var(--dsh-reading-ui-r-sm, 6px);
+  /* 实心强调色 + 白字，而不是「淡底 + 强调色字」：后者在这套令牌里对比度只有
+     4.2（10px 小字达不到 AA 4.5），而且深色主题下淡底会变成一块亮斑。
+     --dsh-reading-ui-accent-fill / -ink 是刻意不吃宿主 brand 的自持色（主按钮同款），
+     两个主题下都是白字压深蓝，实测对比度 4.92。 */
+  background: var(--dsh-reading-ui-accent-fill, #2f6bdd);
+  color: var(--dsh-reading-ui-accent-ink, #ffffff);
+  font-size: 10px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+`
+
+  return CSS_TOKENS + CSS + CSS_BASE + CSS_V060 + CSS_MOBILE + CSS_AI + CSS_DISTILL + CSS_SETTINGS_GROUPS + CSS_SHELF_BUTTONS + CSS_LEGADO + CSS_AIMODEL + CSS_PAPER + CSS_NOTES + CSS_SCAN
 }
 
 /**

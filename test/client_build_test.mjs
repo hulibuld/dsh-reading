@@ -613,12 +613,151 @@ async function assertStateMachine() {
   )
 }
 
+/**
+ * ⑨ 扫描版角标（.dr-scan-badge）的对比度。
+ *
+ * 为什么在这里而不是 contrast_test.mjs：那个文件钉的是主按钮填充（白字白底那次
+ * 事故）；扫描版角标是本次新增样式的一部分，而且它的字号跟「TXT · 重排」一样是
+ * 10px 小字 —— AA 正文阈值 4.5:1，比大字号严。跟着 style.js 的 token 守卫一起守，
+ * 改一次配色就能被这组断言接住。
+ *
+ * 取值方式和浏览器一致：`var(--token, 兜底)` 先解令牌定义值，解不到才用兜底
+ * （宿主没给对应 --dsw-* 时就是这样回落的）。两个颜色都必须落在十六进制上，
+ * 写成 rgba() / 颜色函数时对比度没法算——直接失败，而不是猜一个。
+ */
+function assertScanBadgeContrast() {
+  const code = readFileSync(join(SRC, 'style.js'), 'utf8')
+  const rule = /\.dr-scan-badge\s*\{([^}]*)\}/.exec(code)
+  assert.ok(rule, 'style.js 里找不到 .dr-scan-badge（扫描版角标样式丢了）')
+
+  const declared = (prop) => {
+    const hit = new RegExp(`(?:^|[;{\\s])${prop}\\s*:\\s*([^;]+);`).exec(rule[1])
+    assert.ok(hit, `.dr-scan-badge 没有写 ${prop}，对比度无从判断`)
+    return hit[1].trim()
+  }
+
+  // `var(--name, 兜底)` → 顺着令牌定义往下解（最多 4 层），解不出来就用兜底
+  const resolve = (value) => {
+    const vari = /^var\(\s*(--[\w-]+)\s*,\s*([^)]+)\)$/.exec(value)
+    if (!vari) return value
+    let name = vari[1]
+    for (let depth = 0; depth < 4; depth += 1) {
+      const def = new RegExp(`${name}\\s*:\\s*([^;]+);`).exec(code)
+      if (!def) break
+      const next = def[1].trim()
+      const hop = /^var\(\s*(--[\w-]+)/.exec(next)
+      if (!hop) return next
+      name = hop[1]
+    }
+    return vari[2].trim()
+  }
+
+  const toRgb = (hex) => {
+    const raw = hex.trim().replace('#', '')
+    assert.match(
+      raw,
+      /^(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/,
+      `.dr-scan-badge 的颜色不是十六进制，对比度没法算：${hex}`,
+    )
+    const full = raw.length === 3 ? raw.split('').map((c) => c + c).join('') : raw
+    return [0, 2, 4].map((i) => Number.parseInt(full.slice(i, i + 2), 16))
+  }
+
+  const luminance = (rgb) => {
+    const channel = (v) => {
+      const s = v / 255
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+    }
+    return 0.2126 * channel(rgb[0]) + 0.7152 * channel(rgb[1]) + 0.0722 * channel(rgb[2])
+  }
+
+  const fgValue = declared('color')
+  const bgValue = declared('background')
+  const la = luminance(toRgb(resolve(fgValue)))
+  const lb = luminance(toRgb(resolve(bgValue)))
+  const ratio = (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
+  assert.ok(
+    ratio >= 4.5,
+    `.dr-scan-badge 前景/背景对比度只有 ${ratio.toFixed(2)}:1（10px 小字要 ≥4.5）`
+    + `，实际是 color: ${fgValue} / background: ${bgValue}`,
+  )
+}
+
+/**
+ * ⑩ 书架上的「扫描版」角标：真的把 ShelfView 渲一遍，不是只读源码字符串。
+ *
+ * 两个 fixture 分别用新的 renderer 渲染（hook 状态不串）：
+ *   A. `pdfScan: true` + `sourceFormat: 'pdf'` —— 出现「扫描版」，且不再出现「PDF · 重排」；
+ *   B. 没有 `pdfScan` 字段的 PDF —— 仍旧是「PDF · 重排」，不许被误标。
+ *
+ * shelf.list 走 POST 信封 `{ok:true,value:{books}}`（见 client/src/api.js 的 call），
+ * 所以这里临时把 globalThis.fetch 换成夹具，finally 里还原 —— 其它断言（如 PanelPage）
+ * 照旧按「没有宿主」的失败分支跑，不受影响。
+ */
+async function assertShelfScanBadge(bundle) {
+  const originalFetch = globalThis.fetch
+
+  const renderWithBooks = async (books) => {
+    globalThis.fetch = async (url) => {
+      const value = String(url).includes('shelf.list') ? { books } : {}
+      const body = JSON.stringify({ ok: true, value })
+      return {
+        ok: true,
+        status: 200,
+        async text() { return body },
+        async json() { return JSON.parse(body) },
+      }
+    }
+    try {
+      const renderer = createRenderer()
+      const props = { onOpen() {}, onImported() {} }
+      renderer.render(bundle.ShelfView, props)
+      // 列表是异步取回来的：renderer 只在 setState 时自己重跑，所以等 promise 落地再渲一次
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      return renderer.render(bundle.ShelfView, props).html
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  }
+
+  const scanned = await renderWithBooks([{
+    bookHash: 'h-scan',
+    title: '扫描版的书',
+    author: '',
+    percent: 0,
+    sourceFormat: 'pdf',
+    pdfScan: true,
+    pdfLayout: 'book',
+    tags: [],
+    notesCount: 0,
+  }])
+  assert.ok(scanned.includes('扫描版'), 'pdfScan: true 的书卡上没有「扫描版」角标')
+  assert.ok(
+    !scanned.includes('PDF · 重排'),
+    'pdfScan: true 的书卡上还挂着「PDF · 重排」——两枚角标并排会把卡片挤成标签墙',
+  )
+
+  const plain = await renderWithBooks([{
+    bookHash: 'h-plain',
+    title: '文字版的书',
+    author: '',
+    percent: 0,
+    sourceFormat: 'pdf',
+    pdfLayout: 'book',
+    tags: [],
+    notesCount: 0,
+  }])
+  assert.ok(plain.includes('PDF · 重排'), '没有 pdfScan 的 PDF 丢了「PDF · 重排」标记')
+  assert.ok(!plain.includes('扫描版'), '没有 pdfScan 的 PDF 被误标成「扫描版」')
+}
+
 export default async function run() {
   await assertInSync()
   assertShape()
   assertModules()
   assertSandbox()
   assertStyleTokens()
+  assertScanBadgeContrast()
   assertNoPersonalInfo()
 
   // 产物在假 window 上执行一次，拿到真正的 exports。
@@ -640,4 +779,5 @@ export default async function run() {
   await assertStateMachine()
   assertRegistration(bundle)
   assertRenders(bundle)
+  await assertShelfScanBadge(bundle)
 }
