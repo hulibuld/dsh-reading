@@ -39,12 +39,13 @@
       ]
     },
     "compatibility": {
-      "dsh": ">=0.2.0-rc.1 <0.4.0-0",
+      "dsh": ">=0.2.0-rc.1 <0.5.0-0",
       "dshReleases": {
         "0.2.0-rc.1+": "compatible",
         "0.2.1-rc.2+": "compatible",
         "0.2.2-rc.1+": "compatible",
-        "0.3.0-rc.1+": "compatible"
+        "0.3.0-rc.1+": "compatible",
+        "0.4.0-rc.1+": "compatible"
       }
     }
   },
@@ -58,7 +59,7 @@
   },
   "engines": {
     "node": "^22.19.0 || >=24.0.0",
-    "dsh": ">=0.2.0-rc.1 <0.4.0-0"
+    "dsh": ">=0.2.0-rc.1 <0.5.0-0"
   },
   "scripts": {
     "build": "node client/build.mjs",
