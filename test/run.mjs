@@ -26,6 +26,8 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 
 /** 测试文件名单（顺序即执行顺序；基础层在前）。 */
 const SUITES = [
+  // 兼容性守卫（0.13.4 / 0.14.0）：放最前，不让宿主拒载变成隐形事故
+  'compat_test.mjs',
   // 宿主侧（maker-core）
   'zip_test.mjs',
   'xml_test.mjs',
@@ -82,6 +84,8 @@ const SUITES = [
   'relations_test.mjs',
   // 跨书主题：抽词只留实词、三道门槛、立页只追加讨论记录、总览往返（走路由）
   'threads_test.mjs',
+  // 0.14.0 改进回归：原生中文分词、问答全书背景注入、目录 Mermaid 导图、人物关系 force 入口
+  'v014_test.mjs',
   // 锚点核心（maker-anchor）
   'cfi_test.mjs',
   'contract_test.mjs',

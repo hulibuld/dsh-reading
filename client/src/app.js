@@ -907,12 +907,13 @@ function useNotes({ active, bookHash }) {
     }
   }, [bookHash])
 
-  const runRelationsBuild = useCallback(async () => {
+  const runRelationsBuild = useCallback(async (options) => {
     setRelationsBusy(true)
     setRelationsNotice('')
     setError('')
     try {
-      const result = await relationsBuild(bookHash)
+      const opts = options && typeof options === 'object' ? options : {}
+      const result = await relationsBuild(bookHash, opts)
       setRelationsNotice(relationsBatchNotice(result) || '这一批抽完了。')
       setRelations(await relationsGet(bookHash))
     } catch (failure) {

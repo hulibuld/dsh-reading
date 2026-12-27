@@ -4,6 +4,36 @@
 版本号参照 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 
+## [0.14.0] - 2026-12-26
+
+这一版合入 **DSH 0.3 兼容性修复**，并落地四项零依赖、高收益的阅读与笔记质量升级。
+
+### 修
+
+- **DSH 0.3.x 兼容范围**（合入原 0.13.4）：`engines.dsh` 与 `dsh.compatibility.dsh` 从
+  `>=0.2.0-rc.1 <0.3.0-0` 放宽至 `>=0.2.0-rc.1 <0.4.0-0`，补齐 `dsh.compatibility.dshReleases`
+  对 `0.3.0-rc.1+` 的声明，并新增 `test/compat_test.mjs` 静态守卫防止宿主拒载。
+
+### 改
+
+- **中文分词升级为原生 `Intl.Segmenter`**（`lib/profile.js` / `lib/threads.js`）：保持零运行时依赖，
+  用 Node 原生 `Intl.Segmenter('zh-CN', { granularity: 'word' })` 替代纯 2–4 字滑窗切片，
+  按词边界抽词并拼接相邻两词（≤4 字），从源头消除「题阅读」「默的螺」等跨词残渣，
+  显著提升读者画像主题词与跨书主题聚类的准确度。
+- **「问 AI」自动注入全书蒸馏背景**（`lib/ask.js` / `lib/routes.js`）：当一本书已有蒸馏稿
+  （`distill.json`）时，`qa.ask` 自动提取全书主线（`skeleton.oneLine` / `thesis`）与当前章主旨
+  （上限 400 字）拼入 prompt；未蒸馏的书输出与 0.13.x 逐字节一致。
+- **00 全书地图新增确定性 Mermaid 目录结构图**（`lib/notesync.js`）：当书目含 ≥2 条目录项时，
+  自动追加 `map-tree` 锚块（两级 Mermaid `mindmap`，最多 40 节点，零 AI 开销）；
+  无目录的书保持原有单块结构不变。
+- **人物关系卡片支持非虚构误判手动覆盖**（`client/src/app.js` / `client/src/notes.js`）：
+  当自动分类判为非小说时，在禁用主按钮旁新增轻量按钮「仍按小说抽一批」，透传后端已支持的
+  `{ force: true }`，无需用户先去改书籍分类。
+
+### 测试
+
+- 新增 `test/compat_test.mjs` 与 `test/v014_test.mjs`（9 组），全套 **52 组**测试。
+
 ## [0.13.3] - 2026-11-28
 
 这一版只修一件事：**扫描版 PDF 打开是一本乱码书**。

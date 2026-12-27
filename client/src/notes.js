@@ -261,6 +261,15 @@ function RelationsCard(props) {
         title: '一批一批抽，每批都会回原文核对',
         onClick: typeof props.onBuild === 'function' ? () => props.onBuild() : undefined,
       }, busy ? '抽这一批…' : action.text),
+      total === 0 && state.verdict && state.verdict.fiction === false
+        ? h('button', {
+          type: 'button',
+          className: 'dr-btn dr-btn-sm dr-btn-quiet',
+          disabled: busy,
+          title: '如果这本书其实是小说或传记，可以跳过自动分类检查直接抽一批',
+          onClick: typeof props.onBuild === 'function' ? () => props.onBuild({ force: true }) : undefined,
+        }, busy ? '抽这一批…' : '仍按小说抽一批')
+        : null,
       total > 0
         ? h('button', {
           type: 'button',
